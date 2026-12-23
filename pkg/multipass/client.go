@@ -1,6 +1,7 @@
 package multipass
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -9,6 +10,7 @@ import (
 )
 
 type client struct {
+	ctx            context.Context
 	executablePath string
 }
 
@@ -22,6 +24,7 @@ func NewClient(executablePath string) (*client, error) {
 
 	client := client{
 		executablePath: executablePath,
+		ctx:            context.Background(),
 	}
 
 	return &client, nil
@@ -58,10 +61,16 @@ func (c *client) IsInstanceExist(name string) (bool, error) {
 	return true, nil
 }
 
+// WithQueryContext bounds the info and host key lookups used during SSH setup.
+func (c client) WithQueryContext(ctx context.Context) *client {
+	c.ctx = ctx
+	return &c
+}
+
 // Multipass may emit warnings on stderr even on successful JSON queries.
 func (c *client) readJSON(result any, args ...string) error {
 	log.Printf("[multipass] %s", args)
-	cmd := exec.Command(c.executablePath, args...)
+	cmd := exec.CommandContext(c.ctx, c.executablePath, args...)
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()

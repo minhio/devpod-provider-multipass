@@ -1,10 +1,13 @@
 package devpod
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log"
+	"net"
 	"os"
+	"time"
 
 	"github.com/minhio/devpod-provider-multipass/pkg/multipass"
 	"golang.org/x/crypto/ssh"
@@ -12,7 +15,7 @@ import (
 
 // devpod uses this to inject itself into the environment and
 // route all communication through the commands standard output and input.
-func Command() error {
+func Command(ctx context.Context) error {
 	log.Default().Printf("[devpod] command")
 
 	// devpod sets the command to be executed as an env var
@@ -43,7 +46,9 @@ func Command() error {
 		return err
 	}
 
-	// get multipass instance info by machine ID (the instance name)
+	setup, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	client = client.WithQueryContext(setup)
 	instance, err := client.GetInstance(machineID)
 	if err != nil {
 		return err
@@ -67,11 +72,13 @@ func Command() error {
 	if err != nil {
 		return err
 	}
-	sshClient, err := ssh.Dial("tcp", instance.Ipv4[0]+":22", config)
+	sshClient, err := dialSSH(setup, net.JoinHostPort(instance.Ipv4[0], "22"), config)
 	if err != nil {
 		return fmt.Errorf("create ssh client: %w", err)
 	}
 	defer sshClient.Close()
+	stopSetup := context.AfterFunc(setup, func() { sshClient.Close() })
+	defer stopSetup()
 
 	session, err := sshClient.NewSession()
 	if err != nil {
@@ -79,7 +86,16 @@ func Command() error {
 	}
 	defer session.Close()
 	session.Stdin, session.Stdout, session.Stderr = os.Stdin, os.Stdout, os.Stderr
-	return session.Run(devPodCommand)
+	if err := session.Start(devPodCommand); err != nil {
+		return err
+	}
+	if !stopSetup() {
+		return setup.Err()
+	}
+	cancel()
+	stopSession := context.AfterFunc(ctx, func() { sshClient.Close() })
+	defer stopSession()
+	return session.Wait()
 }
 
 func sshConfig(signer ssh.Signer, hostKey []byte) (*ssh.ClientConfig, error) {
@@ -93,4 +109,27 @@ func sshConfig(signer ssh.Signer, hostKey []byte) (*ssh.ClientConfig, error) {
 		HostKeyCallback:   ssh.FixedHostKey(key),
 		HostKeyAlgorithms: []string{ssh.KeyAlgoED25519},
 	}, nil
+}
+
+// Bound both TCP connection and SSH handshake, without an idle deadline on IDE sessions.
+func dialSSH(ctx context.Context, address string, config *ssh.ClientConfig) (*ssh.Client, error) {
+	conn, err := (&net.Dialer{}).DialContext(ctx, "tcp", address)
+	if err != nil {
+		return nil, err
+	}
+	stop := context.AfterFunc(ctx, func() { conn.Close() })
+	defer stop()
+	transport, channels, requests, err := ssh.NewClientConn(conn, address, config)
+	if err != nil {
+		conn.Close()
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, err
+	}
+	if !stop() {
+		transport.Close()
+		return nil, ctx.Err()
+	}
+	return ssh.NewClient(transport, channels, requests), nil
 }

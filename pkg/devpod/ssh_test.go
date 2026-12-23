@@ -2,12 +2,16 @@ package devpod
 
 import (
 	"bytes"
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"errors"
+	"net"
 	"os"
 	"path/filepath"
 	"runtime"
 	"testing"
+	"time"
 
 	"golang.org/x/crypto/ssh"
 )
@@ -101,5 +105,23 @@ func TestMachineIDFromEnv(t *testing.T) {
 	t.Setenv("MACHINE_ID", "devpod-test")
 	if id, err := machineIDFromEnv(); err != nil || id != "devpod-test" {
 		t.Fatalf("unexpected machine ID %q, error %v", id, err)
+	}
+}
+
+func TestHandshakeTimeout(t *testing.T) {
+	listener, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	config, err := sshConfig(testSigner(t), ssh.MarshalAuthorizedKey(testSigner(t).PublicKey()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 150*time.Millisecond)
+	defer cancel()
+	_, err = dialSSH(ctx, listener.Addr().String(), config)
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("stalled handshake: %v", err)
 	}
 }

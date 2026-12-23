@@ -1,13 +1,5 @@
 package multipass
 
-import (
-	"encoding/json"
-	"fmt"
-	"log"
-	"os"
-	"os/exec"
-)
-
 type mountInfo struct {
 	SourcePath string `json:"source_path"`
 }
@@ -25,21 +17,9 @@ type infoResult struct {
 func (c *client) Info(name string) (*infoResult, error) {
 	args := []string{"info", "--format", "json", name}
 
-	log.Default().Printf("[multipass] %s", args)
-
-	cmd := exec.Command(c.executablePath, args...)
-	cmd.Env = os.Environ()
-
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		return nil, fmt.Errorf("%s %s", string(out), err.Error())
-	}
-
 	var result infoResult
-	err = json.Unmarshal(out, &result)
-	if err != nil {
+	if err := c.readJSON(&result, args...); err != nil {
 		return nil, err
 	}
-
 	return &result, nil
 }

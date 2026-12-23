@@ -1,6 +1,7 @@
 package multipass
 
 import (
+	"encoding/json"
 	"fmt"
 	"log"
 	"os/exec"
@@ -38,7 +39,10 @@ func (c *client) GetInstance(name string) (*instanceInfo, error) {
 		return nil, err
 	}
 
-	instInfo := infoResult.Info[name]
+	instInfo, found := infoResult.Info[name]
+	if !found {
+		return nil, &InstanceNotFound{name: name}
+	}
 
 	return &instInfo, nil
 }
@@ -52,4 +56,23 @@ func (c *client) IsInstanceExist(name string) (bool, error) {
 		return false, err
 	}
 	return true, nil
+}
+
+// Multipass may emit warnings on stderr even on successful JSON queries.
+func (c *client) readJSON(result any, args ...string) error {
+	log.Printf("[multipass] %s", args)
+	cmd := exec.Command(c.executablePath, args...)
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return fmt.Errorf("multipass %s: %w: %s %s", args[0], err, strings.TrimSpace(stderr.String()), strings.TrimSpace(string(out)))
+	}
+	if stderr.Len() > 0 {
+		log.Print(stderr.String())
+	}
+	if err := json.Unmarshal(out, result); err != nil {
+		return fmt.Errorf("multipass %s: %w", args[0], err)
+	}
+	return nil
 }

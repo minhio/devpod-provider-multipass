@@ -1,14 +1,11 @@
 package devpod
 
 import (
-	"encoding/base64"
 	"fmt"
 	"log"
 	"os"
 	"path/filepath"
 
-	"github.com/loft-sh/devpod/pkg/provider"
-	"github.com/loft-sh/devpod/pkg/ssh"
 	"github.com/minhio/devpod-provider-multipass/pkg/multipass"
 )
 
@@ -33,8 +30,14 @@ users:
 func Create() error {
 	log.Default().Printf("[devpod] create")
 
-	// build the machine context from env vars
-	machine := provider.FromEnvironment()
+	machineID, err := machineIDFromEnv()
+	if err != nil {
+		return err
+	}
+	folder, err := fromEnvOrError("MACHINE_FOLDER")
+	if err != nil {
+		return err
+	}
 
 	// get multipass options from env vars
 	opts, err := OptsFromEnv()
@@ -48,14 +51,14 @@ func Create() error {
 		return err
 	}
 
-	instanceExists, err := client.IsInstanceExist(machine.ID)
+	instanceExists, err := client.IsInstanceExist(machineID)
 	if err != nil {
 		return err
 	}
 
 	// only create instance if it doesn't exist
 	if instanceExists {
-		return fmt.Errorf("instance %s already exist", machine.ID)
+		return fmt.Errorf("instance %s already exist", machineID)
 	}
 
 	// parse mount args
@@ -67,28 +70,21 @@ func Create() error {
 	// create the machine folder where we will write the cloud-init.yaml
 	// and private/public key to
 	// this is located in ~/.devpod/contexts/default/machines/<machine id>
-	err = os.MkdirAll(machine.Folder, 0755)
+	err = os.MkdirAll(folder, 0700)
 	if err != nil {
 		return err
 	}
 
-	// generate and write public key (and private key) to machine folder
-	publicKeyBase, err := ssh.GetPublicKeyBase(machine.Folder)
+	publicKey, err := machinePublicKey(folder)
 	if err != nil {
-		return err
-	}
-
-	// get public key
-	publicKey, err := base64.StdEncoding.DecodeString(publicKeyBase)
-	if err != nil {
-		return err
+		return fmt.Errorf("prepare machine key: %w", err)
 	}
 
 	// generate cloud-init with public key
 	cloudInitStr := generateCloudInit(string(publicKey))
 
 	// write cloud-init.yaml to machine folder
-	cloudInitFilePath := filepath.Join(machine.Folder, "cloud-init.yaml")
+	cloudInitFilePath := filepath.Join(folder, "cloud-init.yaml")
 	err = os.WriteFile(cloudInitFilePath, []byte(cloudInitStr), 0644)
 	if err != nil {
 		return err
@@ -96,7 +92,7 @@ func Create() error {
 
 	// launch the multipass instance
 	err = client.Launch(
-		multipass.SetLaunchName(machine.ID),
+		multipass.SetLaunchName(machineID),
 		multipass.SetLaunchCpus(opts.Cpus),
 		multipass.SetLaunchDisk(opts.DiskSize),
 		multipass.SetLaunchMemory(opts.Memory),

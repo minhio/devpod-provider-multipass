@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 )
 
 const (
@@ -75,4 +76,15 @@ func fromEnvOrError(name string) (string, error) {
 	}
 
 	return val, nil
+}
+
+func machineIDFromEnv() (string, error) {
+	id, err := fromEnvOrError("MACHINE_ID")
+	if err != nil {
+		return "", err
+	}
+	if strings.HasPrefix(id, "-") {
+		return "", fmt.Errorf("invalid machine ID %q", id)
+	}
+	return id, nil
 }

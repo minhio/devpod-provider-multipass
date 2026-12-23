@@ -3,7 +3,6 @@ package devpod
 import (
 	"log"
 
-	"github.com/loft-sh/devpod/pkg/provider"
 	"github.com/minhio/devpod-provider-multipass/pkg/multipass"
 )
 
@@ -16,11 +15,14 @@ func Stop() error {
 		return err
 	}
 
-	machine := provider.FromEnvironment()
+	machineID, err := machineIDFromEnv()
+	if err != nil {
+		return err
+	}
 	client, err := multipass.NewClient(opts.Path)
 	if err != nil {
 		return err
 	}
 
-	return client.Stop(machine.ID)
+	return client.Stop(machineID)
 }

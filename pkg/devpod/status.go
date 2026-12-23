@@ -5,7 +5,6 @@ import (
 	"log"
 	"os"
 
-	"github.com/loft-sh/devpod/pkg/provider"
 	"github.com/minhio/devpod-provider-multipass/pkg/multipass"
 )
 
@@ -19,13 +18,16 @@ func Status() error {
 		return err
 	}
 
-	machine := provider.FromEnvironment()
+	machineID, err := machineIDFromEnv()
+	if err != nil {
+		return err
+	}
 	client, err := multipass.NewClient(opts.Path)
 	if err != nil {
 		return err
 	}
 
-	instance, err := client.GetInstance(machine.ID)
+	instance, err := client.GetInstance(machineID)
 	if err != nil {
 		if _, ok := err.(*multipass.InstanceNotFound); ok {
 			_, err = fmt.Fprint(os.Stdout, NOTFOUND)

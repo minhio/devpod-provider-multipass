@@ -17,8 +17,9 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - name: Test vendored dependencies
-        run: go test -mod=vendor ./...
+          cache: true
+      - name: Run tests
+        run: go test -mod=readonly ./...
       - name: Compile binaries
         env:
           RELEASE_VERSION: ${{ github.ref_name }}

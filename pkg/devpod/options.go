@@ -2,7 +2,9 @@ package devpod
 
 import (
 	"fmt"
+	"math"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -47,7 +49,7 @@ func OptsFromEnv() (*Options, error) {
 
 	opts.Cpus, err = strconv.Atoi(cpus)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%s: %w", MULTIPASS_CPUS, err)
 	}
 
 	opts.DiskSize, err = fromEnvOrError(MULTIPASS_DISK_SIZE)
@@ -87,4 +89,47 @@ func machineIDFromEnv() (string, error) {
 		return "", fmt.Errorf("invalid machine ID %q", id)
 	}
 	return id, nil
+}
+
+// Keep launch constraints out of stop, status and delete for older machines.
+func launchOptions() (*Options, error) {
+	opts, err := OptsFromEnv()
+	if err != nil {
+		return nil, err
+	}
+	if opts.Cpus < 1 || opts.Cpus > math.MaxInt32 {
+		return nil, fmt.Errorf("%s must be a positive 32-bit integer", MULTIPASS_CPUS)
+	}
+	if !validSize(opts.DiskSize, 1<<30) {
+		return nil, fmt.Errorf("%s must be at least 1G (bytes or K/M/G)", MULTIPASS_DISK_SIZE)
+	}
+	if !validSize(opts.Memory, 512<<20) {
+		return nil, fmt.Errorf("%s must be at least 512M (bytes or K/M/G)", MULTIPASS_MEMORY)
+	}
+	if strings.HasPrefix(opts.Image, "-") {
+		return nil, fmt.Errorf("invalid %s %q", MULTIPASS_IMAGE, opts.Image)
+	}
+	return opts, nil
+}
+
+var sizePattern = regexp.MustCompile(`(?i)^([0-9]+(?:\.[0-9]+)?)([KMG]?)B?$`)
+
+func validSize(value string, minimum float64) bool {
+	parts := sizePattern.FindStringSubmatch(value)
+	if parts == nil || (parts[2] == "" && strings.Contains(parts[1], ".")) {
+		return false
+	}
+	n, err := strconv.ParseFloat(parts[1], 64)
+	if err != nil {
+		return false
+	}
+	switch strings.ToUpper(parts[2]) {
+	case "K":
+		n *= 1 << 10
+	case "M":
+		n *= 1 << 20
+	case "G":
+		n *= 1 << 30
+	}
+	return n >= minimum && n < 1<<63
 }

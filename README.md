@@ -30,9 +30,9 @@ This provider has the following options
 |---------------------|----------|---------------------------------|-----------|
 | MULTIPASS_PATH      | true     | Path to multipass binary.       | multipass |
 | MULTIPASS_IMAGE     | true     | Image to launch.                | lts       |
-| MULTIPASS_CPUS      | true     | Number of CPUs to allocate.     | 2         |
+| MULTIPASS_CPUS      | true     | Number of CPUs to allocate.     | 4         |
 | MULTIPASS_DISK_SIZE | true     | Disk space to allocate.         | 40G       |
-| MULTIPASS_MEMORY    | true     | Amount of memory to allocate.   | 4G        |
+| MULTIPASS_MEMORY    | true     | Amount of memory to allocate.   | 8G        |
 | MULTIPASS_MOUNTS    | false    | Comma separated list of mounts. |           |
 
 See [https://multipass.run/docs/launch-command](https://multipass.run/docs/launch-command) for more detailed description of options.
@@ -40,14 +40,14 @@ See [https://multipass.run/docs/launch-command](https://multipass.run/docs/launc
 `MULTIPASS_MOUNTS` is a comma separated list of `/absolute/local/path->/instance/path`.
 
 - Relative instance path will be mounted in the `/home/devpod` directory.
-- If instance path is omitted, the mount point will be the same as the local path. With the exception of windows, where it will be mounted in `/home/devpod`.
+- Omit both the arrow and target to use the Multipass default. Use explicit Linux targets for predictable paths on every host. Sources must be absolute, accessible directories.
 
 Examples:
 
 - `/Users/minh/.aws->/home/devpod/.aws`: local path `/Users/minh/.aws` mounts to instance path `/home/devpod/.aws`
   - `/Users/minh/.aws->.aws` is the same as above
-- `/Users/minh`: local path `/Users/minh` mounts to instance path `/Users/minh`
-- `C:\Users\minh`: local path `C:\Users\minh` mounts to instance path `/home/devpod/C:/Users/minh`
+- `/Users/minh`: local path `/Users/minh` uses the Multipass default target
+- `C:\Users\minh->files` mounts to `/home/devpod/files`
 
 The `MULTIPASS_MOUNTS` option enable users to mount local path to devcontainer via the multipass instance.
 

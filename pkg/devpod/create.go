@@ -40,7 +40,7 @@ func Create() error {
 	}
 
 	// get multipass options from env vars
-	opts, err := OptsFromEnv()
+	opts, err := launchOptions()
 	if err != nil {
 		return err
 	}

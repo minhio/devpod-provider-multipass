@@ -3,41 +3,42 @@ package devpod
 import (
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 
 	"github.com/minhio/devpod-provider-multipass/pkg/multipass"
 )
 
-func parseMountArgs(mountOpt string) ([]multipass.MountArg, error) {
-	if mountOpt == "" {
+func parseMountArgs(value string) ([]multipass.MountArg, error) {
+	if value == "" {
 		return nil, nil
 	}
-
-	mountArgs := make([]multipass.MountArg, 0)
-
-	for _, mount := range strings.Split(mountOpt, ",") {
-		sourceAndTarget := strings.Split(mount, "->")
-
-		source := filepath.Join(sourceAndTarget[0])
-		if _, err := os.Stat(source); os.IsNotExist(err) {
-			return nil, fmt.Errorf("%s does not exist", source)
+	var mounts []multipass.MountArg
+	for _, spec := range strings.Split(value, ",") {
+		source, target, explicit := strings.Cut(spec, "->")
+		source, target = strings.TrimSpace(source), strings.TrimSpace(target)
+		if !filepath.IsAbs(source) || (explicit && target == "") || strings.Contains(target, "->") {
+			return nil, fmt.Errorf("invalid %s entry %q: expected absolute directory or directory->target", MULTIPASS_MOUNTS, spec)
 		}
-
-		target := ""
-		if len(sourceAndTarget) == 2 {
-			if strings.HasPrefix(sourceAndTarget[1], "/") {
-				target = filepath.Join(sourceAndTarget[1])
-			} else {
-				target = filepath.Join("/", "home", "devpod", sourceAndTarget[1])
+		info, err := os.Stat(source)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", MULTIPASS_MOUNTS, err)
+		}
+		if !info.IsDir() {
+			return nil, fmt.Errorf("%s: %q is not a directory", MULTIPASS_MOUNTS, source)
+		}
+		// Targets are Linux paths, including on Windows hosts.
+		if explicit {
+			target = path.Clean(target)
+			if target == ".." || strings.HasPrefix(target, "../") {
+				return nil, fmt.Errorf("%s: relative target %q escapes /home/devpod", MULTIPASS_MOUNTS, target)
+			}
+			if !path.IsAbs(target) {
+				target = path.Join("/home/devpod", target)
 			}
 		}
-
-		mountArgs = append(mountArgs, multipass.MountArg{
-			Source: source,
-			Target: target,
-		})
+		mounts = append(mounts, multipass.MountArg{Source: filepath.Clean(source), Target: target})
 	}
-
-	return mountArgs, nil
+	return mounts, nil
 }

@@ -36,9 +36,17 @@ func Status() error {
 		return err
 	}
 
-	status := statusMap[instance.State]
+	status := machineStatus(instance.State)
 
 	log.Default().Printf("[devpod] status: %s", status)
 	_, err = fmt.Fprint(os.Stdout, status)
 	return err
+}
+
+// A machine in an unfamiliar state may still exist. Don't trigger recreation.
+func machineStatus(state string) string {
+	if status, ok := statusMap[state]; ok {
+		return status
+	}
+	return BUSY
 }

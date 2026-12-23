@@ -12,6 +12,7 @@ optionGroups:
       - MULTIPASS_DISK_SIZE
       - MULTIPASS_MEMORY
       - MULTIPASS_MOUNTS
+      - MULTIPASS_FORWARD_PORTS
     name: "Multipass options"
     defaultVisible: true
   - options:
@@ -50,7 +51,7 @@ options:
       - 5
       - 6
   MULTIPASS_DISK_SIZE:
-    description: Disk space to allocate. Positive integers, in bytes, or with K, M, G suffix.. Minimum 512M.
+    description: Disk space to allocate. Positive integers, in bytes, or with K, M, G suffix. Minimum 1G.
     default: 40G
     required: true
     global: true
@@ -61,7 +62,7 @@ options:
       - 80G
       - 100G
   MULTIPASS_MEMORY:
-    description: Amount of memory to allocate. Positive integers, in bytes, or decimals, with K, M, G suffix. Minimum 128M.
+    description: Amount of memory to allocate. Positive integers, in bytes, or decimals, with K, M, G suffix. Minimum 512M.
     default: 8G
     required: true
     global: true
@@ -72,7 +73,10 @@ options:
       - 12G
       - 16G
   MULTIPASS_MOUNTS:
-    description: Comma separated list of /absolute/local/path->/instance/path. Relative instance path will be mounted in the /home/devpod directory. If instance path is omitted, the mount point will be the same as the absolute local path.
+    description: Comma separated list of /absolute/local/path->/instance/path. Relative instance path will be mounted in the /home/devpod directory. Omit the arrow and target to use the Multipass default.
+    required: false
+  MULTIPASS_FORWARD_PORTS:
+    description: "Forward desktop TCP ports on 127.0.0.1 to VM loopback during SSH sessions. Comma-separated LOCAL[:REMOTE], e.g. 8080:80,3000,15432:5432."
     required: false
   INJECT_GIT_CREDENTIALS:
     description: "If DevPod should inject git credentials into the remote host."

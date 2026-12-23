@@ -11,7 +11,7 @@ import (
 func Start() error {
 	log.Default().Printf("[devpod] start")
 
-	opts, err := OptsFromEnv()
+	opts, err := launchOptions()
 	if err != nil {
 		return err
 	}

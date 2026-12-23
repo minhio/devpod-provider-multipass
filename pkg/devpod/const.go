@@ -20,5 +20,5 @@ var statusMap = map[string]string{
 	multipass.STATE_DELAYED_SHUTDOWN: BUSY,
 	multipass.STATE_SUSPENDING:       BUSY,
 	multipass.STATE_SUSPENDED:        STOPPED,
-	multipass.STATE_UNKNOWN:          NOTFOUND,
+	multipass.STATE_UNKNOWN:          BUSY,
 }

@@ -12,7 +12,7 @@ import (
 func Init() error {
 	log.Default().Printf("[devpod] init")
 
-	opts, err := OptsFromEnv()
+	opts, err := launchOptions()
 	if err != nil {
 		return err
 	}

@@ -9,9 +9,9 @@ import (
 	"github.com/minhio/devpod-provider-multipass/pkg/multipass"
 )
 
-// generate cloud-ini that will be used to launch the multipass instance,
-// multipass default user is 'ubuntu', we are leaving that as is,
-// but we are adding a 'devpod' user and its public key
+// Keep the Multipass default user. Do not pre-add devpod to the docker
+// group: DevPod installs Docker via sudo and creates root-owned workspace
+// metadata. It must still detect that sudo is needed on subsequent SSH runs.
 func generateCloudInit(pubKey string) string {
 	return `
 users:
@@ -20,7 +20,6 @@ users:
   sudo: ALL=(ALL) NOPASSWD:ALL
   shell: /bin/bash
   groups:
-    - docker
     - sudo
   ssh_authorized_keys:
     - ` + pubKey
@@ -40,7 +39,7 @@ func Create() error {
 	}
 
 	// get multipass options from env vars
-	opts, err := OptsFromEnv()
+	opts, err := launchOptions()
 	if err != nil {
 		return err
 	}

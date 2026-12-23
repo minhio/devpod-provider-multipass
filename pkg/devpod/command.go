@@ -7,6 +7,7 @@ import (
 	"log"
 	"net"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/minhio/devpod-provider-multipass/pkg/multipass"
@@ -27,6 +28,11 @@ func Command(ctx context.Context) error {
 
 	// get multipass options from env vars
 	opts, err := OptsFromEnv()
+	if err != nil {
+		return err
+	}
+
+	forwards, err := parseForwards(os.Getenv(MULTIPASS_FORWARD_PORTS))
 	if err != nil {
 		return err
 	}
@@ -95,7 +101,20 @@ func Command(ctx context.Context) error {
 	cancel()
 	stopSession := context.AfterFunc(ctx, func() { sshClient.Close() })
 	defer stopSession()
-	return session.Wait()
+	forwardCtx, stopForwards := context.WithCancel(ctx)
+	var listeners sync.WaitGroup
+	if len(forwards) > 0 {
+		listeners.Go(func() { monitorSSH(forwardCtx, sshClient) })
+	}
+	for _, forward := range forwards {
+		listeners.Go(func() { forward.serve(forwardCtx, sshClient.DialContext) })
+	}
+	err = session.Wait()
+	stopForwards()
+	// Closing the transport releases pending direct-tcpip opens and blocked reads.
+	sshClient.Close()
+	listeners.Wait()
+	return err
 }
 
 func sshConfig(signer ssh.Signer, hostKey []byte) (*ssh.ClientConfig, error) {

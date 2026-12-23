@@ -10,12 +10,13 @@ import (
 )
 
 const (
-	MULTIPASS_PATH      = "MULTIPASS_PATH"
-	MULTIPASS_IMAGE     = "MULTIPASS_IMAGE"
-	MULTIPASS_CPUS      = "MULTIPASS_CPUS"
-	MULTIPASS_DISK_SIZE = "MULTIPASS_DISK_SIZE"
-	MULTIPASS_MEMORY    = "MULTIPASS_MEMORY"
-	MULTIPASS_MOUNTS    = "MULTIPASS_MOUNTS"
+	MULTIPASS_FORWARD_PORTS = "MULTIPASS_FORWARD_PORTS"
+	MULTIPASS_PATH          = "MULTIPASS_PATH"
+	MULTIPASS_IMAGE         = "MULTIPASS_IMAGE"
+	MULTIPASS_CPUS          = "MULTIPASS_CPUS"
+	MULTIPASS_DISK_SIZE     = "MULTIPASS_DISK_SIZE"
+	MULTIPASS_MEMORY        = "MULTIPASS_MEMORY"
+	MULTIPASS_MOUNTS        = "MULTIPASS_MOUNTS"
 )
 
 type Options struct {
@@ -95,6 +96,9 @@ func machineIDFromEnv() (string, error) {
 func launchOptions() (*Options, error) {
 	opts, err := OptsFromEnv()
 	if err != nil {
+		return nil, err
+	}
+	if _, err := parseForwards(os.Getenv(MULTIPASS_FORWARD_PORTS)); err != nil {
 		return nil, err
 	}
 	if opts.Cpus < 1 || opts.Cpus > math.MaxInt32 {

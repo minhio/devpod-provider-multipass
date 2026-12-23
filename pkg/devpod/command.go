@@ -1,15 +1,13 @@
 package devpod
 
 import (
-	"context"
+	"errors"
 	"fmt"
 	"log"
 	"os"
 
-	"github.com/loft-sh/devpod/pkg/provider"
-	"github.com/loft-sh/devpod/pkg/ssh"
 	"github.com/minhio/devpod-provider-multipass/pkg/multipass"
-	"github.com/pkg/errors"
+	"golang.org/x/crypto/ssh"
 )
 
 // devpod uses this to inject itself into the environment and
@@ -30,8 +28,14 @@ func Command() error {
 		return err
 	}
 
-	// build the machine context from env vars
-	machine := provider.FromEnvironment()
+	machineID, err := machineIDFromEnv()
+	if err != nil {
+		return err
+	}
+	folder, err := fromEnvOrError("MACHINE_FOLDER")
+	if err != nil {
+		return err
+	}
 
 	// init multipass client
 	client, err := multipass.NewClient(opts.Path)
@@ -40,24 +44,53 @@ func Command() error {
 	}
 
 	// get multipass instance info by machine ID (the instance name)
-	instance, err := client.GetInstance(machine.ID)
+	instance, err := client.GetInstance(machineID)
 	if err != nil {
 		return err
 	}
 
-	// get the instance's ssh private key
-	privateKey, err := ssh.GetPrivateKeyRawBase(machine.Folder)
+	if len(instance.Ipv4) == 0 {
+		return fmt.Errorf("instance %s has no IPv4 address", machineID)
+	}
+
+	signer, err := loadMachineKey(folder)
 	if err != nil {
 		return fmt.Errorf("load private key: %w", err)
 	}
 
-	// build ssh client
-	sshClient, err := ssh.NewSSHClient("devpod", instance.Ipv4[0]+":22", privateKey)
+	// Ask Multipass for the instance's host key before trusting its IP address.
+	hostKey, err := client.SSHHostKey(machineID)
 	if err != nil {
-		return errors.Wrap(err, "create ssh client")
+		return fmt.Errorf("get instance SSH host key: %w", err)
+	}
+	config, err := sshConfig(signer, hostKey)
+	if err != nil {
+		return err
+	}
+	sshClient, err := ssh.Dial("tcp", instance.Ipv4[0]+":22", config)
+	if err != nil {
+		return fmt.Errorf("create ssh client: %w", err)
 	}
 	defer sshClient.Close()
 
-	// run command
-	return ssh.Run(context.Background(), sshClient, devPodCommand, os.Stdin, os.Stdout, os.Stderr)
+	session, err := sshClient.NewSession()
+	if err != nil {
+		return err
+	}
+	defer session.Close()
+	session.Stdin, session.Stdout, session.Stderr = os.Stdin, os.Stdout, os.Stderr
+	return session.Run(devPodCommand)
+}
+
+func sshConfig(signer ssh.Signer, hostKey []byte) (*ssh.ClientConfig, error) {
+	key, _, _, _, err := ssh.ParseAuthorizedKey(hostKey)
+	if err != nil {
+		return nil, fmt.Errorf("parse instance SSH host key: %w", err)
+	}
+	return &ssh.ClientConfig{
+		User:              "devpod",
+		Auth:              []ssh.AuthMethod{ssh.PublicKeys(signer)},
+		HostKeyCallback:   ssh.FixedHostKey(key),
+		HostKeyAlgorithms: []string{ssh.KeyAlgoED25519},
+	}, nil
 }

@@ -7,6 +7,8 @@
 - Install [Multipass](https://github.com/canonical/multipass)
 - Install [DevPod](https://github.com/loft-sh/devpod)
 
+The provider verifies each SSH connection against the instance's Ed25519 host key. Custom images must let `multipass exec` read `/etc/ssh/ssh_host_ed25519_key.pub` and enable that key in the SSH server.
+
 ## Getting started
 
 The provider is available for auto-installation using DevPod CLI

@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"log"
 
-	"github.com/loft-sh/devpod/pkg/provider"
 	"github.com/minhio/devpod-provider-multipass/pkg/multipass"
 )
 
@@ -17,13 +16,16 @@ func Start() error {
 		return err
 	}
 
-	machine := provider.FromEnvironment()
+	machineID, err := machineIDFromEnv()
+	if err != nil {
+		return err
+	}
 	client, err := multipass.NewClient(opts.Path)
 	if err != nil {
 		return err
 	}
 
-	instance, err := client.GetInstance(machine.ID)
+	instance, err := client.GetInstance(machineID)
 	if err != nil {
 		return err
 	}
@@ -31,19 +33,19 @@ func Start() error {
 	log.Default().Printf("[devpod] instance state: %s", instance.State)
 
 	if instance.State == multipass.STATE_STOPPED {
-		err := client.Set(machine.ID, multipass.CPUS, fmt.Sprint(opts.Cpus))
+		err := client.Set(machineID, multipass.CPUS, fmt.Sprint(opts.Cpus))
 		if err != nil {
 			return err
 		}
-		err = client.Set(machine.ID, multipass.DISK, opts.DiskSize)
+		err = client.Set(machineID, multipass.DISK, opts.DiskSize)
 		if err != nil {
 			return err
 		}
-		err = client.Set(machine.ID, multipass.MEMORY, opts.Memory)
+		err = client.Set(machineID, multipass.MEMORY, opts.Memory)
 		if err != nil {
 			return err
 		}
 	}
 
-	return client.Start(machine.ID)
+	return client.Start(machineID)
 }
